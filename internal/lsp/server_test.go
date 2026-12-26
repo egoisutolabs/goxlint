@@ -1,9 +1,12 @@
 package lsp
 
 import (
+	"bytes"
 	"encoding/json"
+	"io"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/egoisutolabs/goxlint/internal/lsp/jsonrpc"
 )
@@ -113,6 +116,66 @@ func TestRunEOF(t *testing.T) {
 	}
 	if err := c.waitRun(); err != nil {
 		t.Fatalf("Run = %v, want nil on EOF", err)
+	}
+}
+
+func TestMalformedFrameContinues(t *testing.T) {
+	var log bytes.Buffer
+	clientR, serverW := io.Pipe()
+	serverR, clientW := io.Pipe()
+	s := NewServer(serverR, serverW)
+	s.Log = &log
+	done := make(chan error, 1)
+	go func() { done <- s.Run() }()
+	t.Cleanup(func() {
+		_ = clientW.Close()
+		_ = serverW.Close()
+		_ = clientR.Close()
+		_ = serverR.Close()
+	})
+
+	if _, err := io.WriteString(clientW, "Content-Type: application/json\r\n\r\n{}"); err != nil {
+		t.Fatal(err)
+	}
+	if err := clientW.Close(); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatalf("Run = %v, want nil", err)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("timed out waiting for Run")
+	}
+	if !strings.Contains(log.String(), "Content-Length") {
+		t.Fatalf("log %q does not mention the malformed frame", log.String())
+	}
+}
+
+func TestRunClosedPipe(t *testing.T) {
+	serverR, clientW := io.Pipe()
+	clientR, serverW := io.Pipe()
+	s := NewServer(serverR, serverW)
+	done := make(chan error, 1)
+	go func() { done <- s.Run() }()
+	t.Cleanup(func() {
+		_ = clientW.Close()
+		_ = serverW.Close()
+		_ = clientR.Close()
+		_ = serverR.Close()
+	})
+
+	if err := serverR.Close(); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case err := <-done:
+		if err == nil {
+			t.Fatal("Run = nil, want a closed-pipe error")
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("Run did not return after the read pipe closed")
 	}
 }
 

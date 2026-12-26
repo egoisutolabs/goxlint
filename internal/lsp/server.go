@@ -5,6 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
+	"os"
 	"strings"
 	"sync"
 
@@ -68,7 +70,8 @@ func (s *Server) Handle(method string, h handlerFunc) {
 
 // Run reads messages until the client sends exit or the stream ends.
 // It returns nil after a clean exit or io.EOF. It returns an error when
-// the client sends exit without shutdown, or when a write fails.
+// the client sends exit without shutdown, when a write fails, or when
+// the transport itself fails. A malformed frame is logged and skipped.
 func (s *Server) Run() error {
 	for {
 		msg, err := s.r.Read()
@@ -77,6 +80,9 @@ func (s *Server) Run() error {
 				return nil
 			}
 			s.logf("lsp: read: %v\n", err)
+			if !recoverableFrameError(err) {
+				return err
+			}
 			continue
 		}
 		stop, err := s.dispatch(msg)
@@ -237,4 +243,18 @@ func (s *Server) logf(format string, args ...any) {
 		return
 	}
 	fmt.Fprintf(s.Log, format, args...)
+}
+
+// recoverableFrameError reports a Content-Length or JSON decode failure.
+// The next Read can still succeed. A closed or broken transport cannot.
+func recoverableFrameError(err error) bool {
+	if errors.Is(err, io.ErrClosedPipe) || errors.Is(err, os.ErrClosed) || errors.Is(err, net.ErrClosed) {
+		return false
+	}
+	msg := err.Error()
+	return strings.Contains(msg, "Content-Length") ||
+		strings.Contains(msg, "malformed header") ||
+		strings.Contains(msg, "invalid JSON body") ||
+		strings.Contains(msg, "truncated header") ||
+		strings.Contains(msg, "truncated body")
 }
