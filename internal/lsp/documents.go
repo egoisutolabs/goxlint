@@ -54,9 +54,7 @@ func (s *Server) handleDidChange(params json.RawMessage) (any, *jsonrpc.Error) {
 	}
 	doc.version = p.TextDocument.Version
 	if n := len(p.ContentChanges); n > 0 {
-		if text := p.ContentChanges[n-1].Text; text != "" {
-			doc.text = []byte(text)
-		}
+		doc.text = []byte(p.ContentChanges[n-1].Text)
 	}
 	return nil, nil
 }

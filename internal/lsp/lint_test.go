@@ -119,6 +119,39 @@ func TestDidChangeSavePublishesNewVersion(t *testing.T) {
 	}
 }
 
+func TestDidChangeEmptyTextThenSaveWithoutText(t *testing.T) {
+	dir := lintModule(t)
+	c, _ := newLintClient(t, dir)
+	initializeSession(t, c)
+
+	path := filepath.Join(dir, "pkg", "buffer.go")
+	uri := PathToURI(path)
+	c.notify("textDocument/didOpen", DidOpenTextDocumentParams{
+		TextDocument: TextDocumentItem{URI: uri, LanguageID: "go", Version: 1, Text: lintBuffer},
+	})
+	opened := recvPublish(t, c)
+	if len(opened.Diagnostics) == 0 {
+		t.Fatal("open published no diagnostics")
+	}
+
+	c.notify("textDocument/didChange", DidChangeTextDocumentParams{
+		TextDocument:   VersionedTextDocumentIdentifier{URI: uri, Version: 2},
+		ContentChanges: []TextDocumentContentChangeEvent{{Text: ""}},
+	})
+	c.notify("textDocument/didSave", DidSaveTextDocumentParams{
+		TextDocument: TextDocumentIdentifier{URI: uri},
+	})
+	saved := recvPublish(t, c)
+	if saved.Version == nil || *saved.Version != 2 {
+		t.Fatalf("Version = %v, want 2", saved.Version)
+	}
+	for _, d := range saved.Diagnostics {
+		if d.Code == "test/file" || d.Code == "test/typed" || d.Code == "test/pkg" {
+			t.Fatalf("save after clearing the buffer still reported %#v", saved.Diagnostics)
+		}
+	}
+}
+
 func TestDidClosePublishesEmptyDiagnostics(t *testing.T) {
 	dir := lintModule(t)
 	c, _ := newLintClient(t, dir)
