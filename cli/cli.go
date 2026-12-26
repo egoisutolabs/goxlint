@@ -34,6 +34,7 @@ import (
 	"github.com/egoisutolabs/goxlint"
 	"github.com/egoisutolabs/goxlint/internal/config"
 	"github.com/egoisutolabs/goxlint/internal/engine"
+	"github.com/egoisutolabs/goxlint/internal/lintrun"
 	"github.com/egoisutolabs/goxlint/internal/output"
 )
 
@@ -147,11 +148,11 @@ func lint(args []string, stdin io.Reader, stdout, stderr io.Writer, reg *config.
 	if err != nil {
 		return 0, err
 	}
-	cfg, root, err := loadConfig(*configPath, cwd)
+	cfg, root, err := lintrun.LoadConfig(*configPath, cwd)
 	if err != nil {
 		return 0, err
 	}
-	if err := applySeverityFlags(cfg, overrides); err != nil {
+	if err := lintrun.ApplySeverityFlags(cfg, overrides); err != nil {
 		return 0, err
 	}
 	var unusedSet bool
@@ -182,19 +183,20 @@ func lint(args []string, stdin io.Reader, stdout, stderr io.Writer, reg *config.
 	}
 
 	typed := resolved.AnyOverrideNeedsTypes(reg) || slices.ContainsFunc(resolved.AllRules(), func(r *goxlint.Rule) bool { return r.Meta.NeedsTypes })
-	opts := engine.LoadOptions{Dir: cwd, Patterns: patterns, Typed: typed, Tags: splitTags(*tags), Ignore: resolved.Ignored}
+	opts := engine.LoadOptions{Dir: cwd, Patterns: patterns, Typed: typed, Tags: lintrun.SplitTags(*tags), Ignore: resolved.Ignored}
 	var stdinPath string
+	var stdinSrc []byte
 	stdinIgnored := false
 	if stdinSet {
-		stdinPath, err = resolvePath(cwd, *stdinFilename)
+		stdinPath, err = lintrun.ResolvePath(cwd, *stdinFilename)
 		if err != nil {
 			return 0, err
 		}
-		src, err := io.ReadAll(stdin)
+		stdinSrc, err = io.ReadAll(stdin)
 		if err != nil {
 			return 0, fmt.Errorf("read stdin: %w", err)
 		}
-		opts.Overlay = map[string][]byte{stdinPath: src}
+		opts.Overlay = map[string][]byte{stdinPath: stdinSrc}
 		opts.Patterns = []string{stdinPath}
 		stdinIgnored = resolved.Ignored(stdinPath, false)
 		// Syntax loading needs sibling files for package rules. An unsaved file
@@ -232,7 +234,6 @@ func lint(args []string, stdin io.Reader, stdout, stderr io.Writer, reg *config.
 		loadTime += time.Since(start)
 		return files, errs
 	}
-	files, loadErrs := load()
 	knownRules := make(map[string]bool, len(reg.IDs))
 	for _, id := range reg.IDs {
 		knownRules[id] = true
@@ -248,7 +249,36 @@ func lint(args []string, stdin io.Reader, stdout, stderr io.Writer, reg *config.
 			}
 		}
 	}
-	results := engine.LintAll(files, rulesFor, lintOpts)
+	var files []engine.File
+	var loadErrs []error
+	var results [][]engine.Diagnostic
+	if stdinSet {
+		req := lintrun.Request{
+			Dir:        cwd,
+			Filename:   *stdinFilename,
+			Source:     stdinSrc,
+			ConfigPath: *configPath,
+			Tags:       lintrun.SplitTags(*tags),
+			Overrides:  overrides,
+			Registry:   reg,
+			Timing:     *timing,
+			OnTiming:   lintOpts.OnTiming,
+		}
+		if unusedSet {
+			req.ReportUnusedSuppressions = *unused
+		}
+		result, err := lintrun.Lint(req)
+		if err != nil {
+			return 0, err
+		}
+		files, loadErrs, results = result.Files, result.LoadErrors, result.AllResults
+		if *timing {
+			loadTime += result.LoadTime
+		}
+	} else {
+		files, loadErrs = load()
+		results = engine.LintAll(files, rulesFor, lintOpts)
+	}
 
 	fixFailed := false
 	if maxFix != goxlint.FixNone {
@@ -379,7 +409,7 @@ func lint(args []string, stdin io.Reader, stdout, stderr io.Writer, reg *config.
 	// With no .git marker, keep that directory.
 	outputRoot := cwd
 	if *format == "sarif" {
-		if repo := repoRoot(cwd); repo != "" {
+		if repo := lintrun.RepoRoot(cwd); repo != "" {
 			outputRoot = repo
 		}
 	}
@@ -459,35 +489,6 @@ func reportInvalidFix(w io.Writer, filename string, ids []string, err error) {
 	fmt.Fprintf(w, "goxlint: fix: %s: fixes from %s produced invalid Go; file not written: %v\n", filepath.ToSlash(filename), strings.Join(ids, ", "), err)
 }
 
-func applySeverityFlags(cfg *config.Config, flags [][2]string) error {
-	if len(flags) == 0 {
-		return nil
-	}
-	cfg.Categories = maps.Clone(cfg.Categories)
-	cfg.Rules = maps.Clone(cfg.Rules)
-	if cfg.Categories == nil {
-		cfg.Categories = map[goxlint.Category]string{}
-	}
-	if cfg.Rules == nil {
-		cfg.Rules = map[string]config.RuleSetting{}
-	}
-	for _, f := range flags {
-		sev, target := f[0], f[1]
-		if slices.Contains(goxlint.Categories, goxlint.Category(target)) {
-			cfg.Categories[goxlint.Category(target)] = sev
-			continue
-		}
-		s, err := config.ParseSeverity(sev)
-		if err != nil {
-			return err
-		}
-		setting := cfg.Rules[target]
-		setting.Severity = s
-		cfg.Rules[target] = setting
-	}
-	return nil
-}
-
 func listRules(w io.Writer, reg *config.Registry) int {
 	tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
 	fmt.Fprintln(tw, "RULE\tCATEGORY\tSCOPE\tFIX\tTYPES\tDESCRIPTION")
@@ -553,7 +554,7 @@ func listRulesCommand(args []string, stdout, stderr io.Writer, reg *config.Regis
 	if *format == "table" {
 		return listRules(stdout, reg)
 	}
-	resolved, err := resolveRulesConfig(*configPath, dir, reg)
+	resolved, err := lintrun.ResolveRulesConfig(*configPath, dir, reg)
 	if err != nil {
 		fmt.Fprintln(stderr, "goxlint:", err)
 		return 2
@@ -561,29 +562,8 @@ func listRulesCommand(args []string, stdout, stderr io.Writer, reg *config.Regis
 	return listRulesJSON(stdout, stderr, reg, resolved)
 }
 
-func resolveRulesConfig(configPath, dir string, reg *config.Registry) (*config.Resolved, error) {
-	cfg, root, err := loadConfig(configPath, dir)
-	if err != nil {
-		return nil, err
-	}
-	return config.Resolve(cfg, reg, root)
-}
-
-// repoRoot returns the nearest directory at or above dir that contains .git.
-// A worktree or submodule has a .git file, not a .git directory.
-// The result is empty when no .git exists.
-func repoRoot(dir string) string {
-	for {
-		if _, err := os.Stat(filepath.Join(dir, ".git")); err == nil {
-			return dir
-		}
-		parent := filepath.Dir(dir)
-		if parent == dir {
-			return ""
-		}
-		dir = parent
-	}
-}
+// repoRoot keeps the helper name that package tests call.
+var repoRoot = lintrun.RepoRoot
 
 // workingDir is the directory for this run. -C is resolved before config
 // discovery so a relative config path starts in that directory.
@@ -612,48 +592,6 @@ func workingDir(fs *flag.FlagSet, chdir string) (string, error) {
 		return "", fmt.Errorf("-C: %s is not a directory", chdir)
 	}
 	return dir, nil
-}
-
-// resolvePath makes a relative path absolute from dir. Absolute paths stay
-// absolute, so -c and --stdin-filename can name a file outside that directory.
-func resolvePath(dir, path string) (string, error) {
-	if !filepath.IsAbs(path) {
-		if !filepath.IsAbs(dir) {
-			var err error
-			dir, err = filepath.Abs(dir)
-			if err != nil {
-				return "", err
-			}
-		}
-		path = filepath.Join(dir, path)
-	}
-	return filepath.Abs(path)
-}
-
-func loadConfig(configPath, dir string) (*config.Config, string, error) {
-	cfg, root := config.Default(), dir
-	if configPath == "" {
-		configPath = config.Find(dir)
-	} else {
-		resolved, err := resolvePath(dir, configPath)
-		if err != nil {
-			return nil, "", err
-		}
-		configPath = resolved
-	}
-	if configPath != "" {
-		var err error
-		cfg, err = config.Load(configPath)
-		if err != nil {
-			return nil, "", err
-		}
-		abs, err := filepath.Abs(configPath)
-		if err != nil {
-			return nil, "", err
-		}
-		root = filepath.Dir(abs)
-	}
-	return cfg, root, nil
 }
 
 type ruleJSON struct {
@@ -755,16 +693,6 @@ func initConfig(args []string, stdout, stderr io.Writer, reg *config.Registry) i
 	}
 	fmt.Fprintf(stdout, "Created %s with %d rules enabled.\n", config.FileName, len(reg.IDs))
 	return 0
-}
-
-func splitTags(s string) []string {
-	var tags []string
-	for t := range strings.SplitSeq(s, ",") {
-		if t = strings.TrimSpace(t); t != "" {
-			tags = append(tags, t)
-		}
-	}
-	return tags
 }
 
 func colorEnabled(w io.Writer) bool {
