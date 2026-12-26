@@ -241,6 +241,29 @@ func TestErrorResponse(t *testing.T) {
 	}
 }
 
+func TestErrorResponseNullID(t *testing.T) {
+	msg := NewErrorResponse(nil, ParseError, "parse error")
+	body, err := json.Marshal(msg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Contains(body, []byte(`"id":null`)) {
+		t.Fatalf("marshaled %s, want \"id\":null", body)
+	}
+
+	note, err := NewNotification("exit", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	noteBody, err := json.Marshal(note)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if bytes.Contains(noteBody, []byte(`"id"`)) {
+		t.Fatalf("notification marshaled %s, want id omitted", noteBody)
+	}
+}
+
 func rawID(s string) *json.RawMessage {
 	id := json.RawMessage(s)
 	return &id

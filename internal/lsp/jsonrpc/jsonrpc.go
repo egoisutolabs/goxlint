@@ -187,7 +187,12 @@ func NewResponse(id *json.RawMessage, result any) (*Message, error) {
 }
 
 // NewErrorResponse returns a JSON-RPC 2.0 error response.
+// A nil id is encoded as JSON null, as required when the request ID is unknown.
 func NewErrorResponse(id *json.RawMessage, code int, msg string) *Message {
+	if id == nil {
+		raw := json.RawMessage("null")
+		id = &raw
+	}
 	return &Message{
 		JSONRPC: jsonrpcVersion,
 		ID:      id,
