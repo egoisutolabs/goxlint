@@ -32,9 +32,16 @@ func URIToPath(uri string) (string, error) {
 	return filepath.FromSlash(path), nil
 }
 
-// PathToURI converts a filesystem path to a file URI.
+// PathToURI converts a filesystem path to a file URI. Relative paths are
+// resolved against the working directory. Windows drive-letter and UNC paths
+// stay absolute on every operating system.
 func PathToURI(path string) string {
-	slash := filepath.ToSlash(path)
+	if !isAbsURIPath(path) {
+		if abs, err := filepath.Abs(path); err == nil {
+			path = abs
+		}
+	}
+	slash := uriSlash(path)
 	u := url.URL{Scheme: "file"}
 	if strings.HasPrefix(slash, "//") {
 		u.Host, u.Path, _ = strings.Cut(slash[2:], "/")
@@ -46,6 +53,25 @@ func PathToURI(path string) string {
 		u.Path = slash
 	}
 	return u.String()
+}
+
+func isAbsURIPath(path string) bool {
+	return filepath.IsAbs(path) || isWindowsDrivePath(path) || isUNCPath(path)
+}
+
+func isWindowsDrivePath(path string) bool {
+	return len(path) >= 3 && unicode.IsLetter(rune(path[0])) && path[1] == ':' && (path[2] == '/' || path[2] == '\\')
+}
+
+func isUNCPath(path string) bool {
+	return strings.HasPrefix(path, "//") || strings.HasPrefix(path, `\\`)
+}
+
+func uriSlash(path string) string {
+	if runtime.GOOS == "windows" || isWindowsDrivePath(path) || isUNCPath(path) {
+		return strings.ReplaceAll(path, "\\", "/")
+	}
+	return path
 }
 
 func trimDriveSlash(path string) string {

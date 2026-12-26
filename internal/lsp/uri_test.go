@@ -34,6 +34,26 @@ func TestURIRoundTrip(t *testing.T) {
 	}
 }
 
+func TestPathToURIResolvesRelativePath(t *testing.T) {
+	dir := t.TempDir()
+	t.Chdir(dir)
+	uri := PathToURI("main.go")
+	got, err := URIToPath(uri)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want, err := filepath.Abs("main.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if filepath.ToSlash(got) != filepath.ToSlash(want) {
+		t.Errorf("PathToURI(%q) via %q = %q, want %q", "main.go", uri, got, want)
+	}
+	if strings.HasSuffix(uri, "://main.go") || strings.HasSuffix(uri, ":///main.go") {
+		t.Errorf("PathToURI(%q) = %q, want a URI under the working directory", "main.go", uri)
+	}
+}
+
 func TestURIToPathRejectsNonFileScheme(t *testing.T) {
 	if _, err := URIToPath("https://example.com/a.go"); err == nil {
 		t.Fatal("URIToPath accepted a non-file scheme")
@@ -65,6 +85,16 @@ func TestPathToURIWindowsDrive(t *testing.T) {
 		uri := PathToURI("/tmp/a.go")
 		if uri != "file:///tmp/a.go" {
 			t.Errorf("PathToURI = %q, want file:///tmp/a.go", uri)
+		}
+		for _, path := range []string{`C:\src\a b.go`, "C:/src/a b.go"} {
+			uri := PathToURI(path)
+			if uri != "file:///C:/src/a%20b.go" {
+				t.Errorf("PathToURI(%q) = %q, want file:///C:/src/a%%20b.go", path, uri)
+			}
+		}
+		uri = PathToURI(`\\server\share\a.go`)
+		if uri != "file://server/share/a.go" {
+			t.Errorf("PathToURI UNC = %q, want file://server/share/a.go", uri)
 		}
 		return
 	}
