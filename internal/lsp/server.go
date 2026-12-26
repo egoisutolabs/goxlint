@@ -152,6 +152,9 @@ func (s *Server) handleNotification(msg *jsonrpc.Message) (bool, error) {
 	if msg.Method == "exit" {
 		return true, nil
 	}
+	if !s.ready || s.state == stateShutdown {
+		return false, nil
+	}
 	if strings.HasPrefix(msg.Method, "$/") {
 		return false, nil
 	}
@@ -194,7 +197,7 @@ func (s *Server) handleInitialize(params json.RawMessage) (any, *jsonrpc.Error) 
 
 //goxlint:ignore anti-slop/no-any-returns handlerFunc returns a JSON-RPC payload that encoding/json marshals
 func (s *Server) handleInitialized(json.RawMessage) (any, *jsonrpc.Error) {
-	if s.ready {
+	if s.ready && s.state != stateShutdown {
 		s.state = stateRunning
 	}
 	return nil, nil

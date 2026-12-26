@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"io"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -55,6 +56,50 @@ func TestUnknownRequest(t *testing.T) {
 	_, rpcErr := c.call("textDocument/hover", nil)
 	if rpcErr == nil || rpcErr.Code != jsonrpc.MethodNotFound {
 		t.Fatalf("error = %+v, want code %d", rpcErr, jsonrpc.MethodNotFound)
+	}
+}
+
+func TestNotificationsAfterShutdownIgnored(t *testing.T) {
+	c, s := newTestClient(t)
+	initializeSession(t, c)
+	if _, rpcErr := c.call("shutdown", nil); rpcErr != nil {
+		t.Fatalf("shutdown: %+v", rpcErr)
+	}
+	var called atomic.Bool
+	s.Handle("test/note", func(json.RawMessage) (any, *jsonrpc.Error) {
+		called.Store(true)
+		return nil, nil
+	})
+	c.notify("initialized", struct{}{})
+	c.notify("test/note", nil)
+	_, rpcErr := c.call("shutdown", nil)
+	if rpcErr == nil || rpcErr.Code != jsonrpc.InvalidRequest {
+		t.Fatalf("error = %+v, want code %d", rpcErr, jsonrpc.InvalidRequest)
+	}
+	if called.Load() {
+		t.Fatal("notification handler ran after shutdown")
+	}
+	c.notify("exit", nil)
+	if err := c.waitRun(); err != nil {
+		t.Fatalf("Run = %v, want nil", err)
+	}
+}
+
+func TestNotificationsBeforeInitializeIgnored(t *testing.T) {
+	c, s := newTestClient(t)
+	var called atomic.Bool
+	s.Handle("test/note", func(json.RawMessage) (any, *jsonrpc.Error) {
+		called.Store(true)
+		return nil, nil
+	})
+	c.notify("initialized", struct{}{})
+	c.notify("test/note", nil)
+	initializeSession(t, c)
+	if called.Load() {
+		t.Fatal("notification handler ran before initialize")
+	}
+	if _, rpcErr := c.call("shutdown", nil); rpcErr != nil {
+		t.Fatalf("shutdown: %+v", rpcErr)
 	}
 }
 
