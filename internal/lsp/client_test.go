@@ -32,9 +32,14 @@ type testClient struct {
 
 func newTestClient(t *testing.T) (*testClient, *Server) {
 	t.Helper()
+	return newTestClientOpts(t, Options{})
+}
+
+func newTestClientOpts(t *testing.T, opts Options) (*testClient, *Server) {
+	t.Helper()
 	clientR, serverW := io.Pipe()
 	serverR, clientW := io.Pipe()
-	s := NewServer(serverR, serverW)
+	s := NewServer(serverR, serverW, opts)
 	c := &testClient{
 		t:          t,
 		w:          jsonrpc.NewWriter(clientW),

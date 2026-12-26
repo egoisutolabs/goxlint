@@ -1,0 +1,7 @@
+{
+  "rules": {
+    "test/file": "error",
+    "test/typed": "error",
+    "test/pkg": "error"
+  }
+}
