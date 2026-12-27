@@ -28,8 +28,8 @@ func LintAll(files []File, rulesFor func(filename string) []ConfiguredRule, opts
 	for i := range files {
 		rules[i] = rulesFor(files[i].Filename)
 	}
-	attachSSA(files, rules, opts.SSA)
 	groups := packageGroups(files, opts.SinglePackage)
+	attachSSA(files, rules, groups, opts.SSA)
 	// A FileSet can also contain dependencies, excluded files, or old parses.
 	// Allow only the actual token files loaded for this package, not just names.
 	packageFiles := make([]map[*token.File]File, len(files))

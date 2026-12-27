@@ -383,8 +383,9 @@ These methods return `nil` in these conditions:
 - Type information is not available.
 - goxlint cannot build SSA for the package.
 
-goxlint builds SSA one time for each package. It builds SSA only when an
-enabled rule has `NeedsSSA`. Rules of that package share the result.
+goxlint builds SSA one time for each typed package. It builds SSA only when an
+enabled rule has `NeedsSSA`. Rules of that package share the result. A package
+rule can also read SSA on a file where the rule is off.
 
 Use SSA for a check inside one function. Examples are the order of calls on
 each path, and the values that reach a call. Positions from SSA values and

@@ -148,7 +148,9 @@ goxlint does not run a package rule with `NeedsTypes` or `NeedsSSA` if one file
 of the package has no type information.
 
 A package rule with `NeedsSSA` can call `SSA`, `SSAFuncLit`, and `SSAPackage`
-on each file context.
+on each file context. This includes a file where the rule is off. goxlint
+builds SSA for every typed package in the group, including the production
+package and the test variant.
 
 ## Uses in a package
 

@@ -453,3 +453,103 @@ func TestSSAUsesCompleteTypedPackageSyntax(t *testing.T) {
 		t.Fatalf("SSA lookup failed for %v", missing)
 	}
 }
+
+func TestSSAPackageRuleUsesDisabledEvidenceFiles(t *testing.T) {
+	root := t.TempDir()
+	for name, src := range map[string]string{
+		"go.mod":       "module test.local/ssaevidence\n\ngo 1.26.0\n",
+		"prod.go":      "package p\n\nfunc Prod() int { return 1 }\n",
+		"prod_test.go": "package p\n\nfunc checkProd() int { return Prod() }\n",
+	} {
+		if err := os.WriteFile(filepath.Join(root, name), []byte(src), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	files, errs := Load(LoadOptions{Dir: root, Patterns: []string{"./..."}, Typed: true})
+	if len(errs) != 0 {
+		t.Fatalf("load errors: %v", errs)
+	}
+	var missing []string
+	rule := &goxlint.Rule{
+		Meta: goxlint.Meta{Name: "ssa", NeedsSSA: true},
+		AnalyzePackage: func(pkg *goxlint.PackageContext) {
+			for _, file := range pkg.Files {
+				if file.SSAPackage() == nil {
+					missing = append(missing, filepath.Base(file.Filename)+":package")
+				}
+				for _, decl := range file.File.Decls {
+					fn, ok := decl.(*ast.FuncDecl)
+					if !ok {
+						continue
+					}
+					if file.SSA(fn) == nil {
+						missing = append(missing, filepath.Base(file.Filename)+"."+fn.Name.Name)
+					}
+				}
+			}
+		},
+	}
+	run := func(enabled func(string) bool) {
+		missing = missing[:0]
+		for i := range files {
+			files[i].ssa = nil
+		}
+		LintAll(files, func(filename string) []ConfiguredRule {
+			severity := Off
+			if enabled(filename) {
+				severity = Error
+			}
+			return []ConfiguredRule{{ID: "t/ssa", Plugin: "t", Rule: rule, Severity: severity}}
+		}, LintOptions{})
+		if len(missing) != 0 {
+			t.Fatalf("SSA lookup failed for disabled evidence: %v", missing)
+		}
+	}
+	run(func(filename string) bool { return strings.HasSuffix(filename, "_test.go") })
+	run(func(filename string) bool { return !strings.HasSuffix(filename, "_test.go") })
+}
+
+func TestSSAFileRuleDoesNotAttachDisabledPackageFiles(t *testing.T) {
+	root := t.TempDir()
+	for name, src := range map[string]string{
+		"go.mod":       "module test.local/ssafileonly\n\ngo 1.26.0\n",
+		"prod.go":      "package p\n\nfunc Prod() int { return 1 }\n",
+		"prod_test.go": "package p\n\nfunc checkProd() int { return Prod() }\n",
+	} {
+		if err := os.WriteFile(filepath.Join(root, name), []byte(src), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	files, errs := Load(LoadOptions{Dir: root, Patterns: []string{"./..."}, Typed: true})
+	if len(errs) != 0 {
+		t.Fatalf("load errors: %v", errs)
+	}
+	rule := &goxlint.Rule{
+		Meta: goxlint.Meta{Name: "ssa", NeedsSSA: true},
+		Create: func(ctx *goxlint.Context) goxlint.Visitor {
+			return goxlint.Visit(goxlint.On(func(fn *ast.FuncDecl) {
+				if ctx.SSA(fn) == nil {
+					ctx.Report(goxlint.Diagnostic{Node: fn.Name, Message: "missing"})
+				}
+			}))
+		},
+	}
+	LintAll(files, func(filename string) []ConfiguredRule {
+		severity := Off
+		if strings.HasSuffix(filename, "_test.go") {
+			severity = Error
+		}
+		return []ConfiguredRule{{ID: "t/ssa", Plugin: "t", Rule: rule, Severity: severity}}
+	}, LintOptions{})
+	for _, f := range files {
+		if strings.HasSuffix(f.Filename, "_test.go") {
+			if f.ssa == nil {
+				t.Fatal("enabled test file has no SSA index")
+			}
+			continue
+		}
+		if f.ssa != nil {
+			t.Fatalf("file rule attached SSA to disabled production file %s", filepath.Base(f.Filename))
+		}
+	}
+}

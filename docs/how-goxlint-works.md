@@ -133,7 +133,9 @@ the handlers of all rules.
 
 goxlint puts the files in groups by directory and package name. For each group,
 it runs each enabled package rule one time, in rule ID order. Different groups
-run at the same time. Read [Package rules](package-rules.md).
+run at the same time. If a package rule has `NeedsSSA`, goxlint can build SSA
+for every typed package in the group. A file where the rule is off can still
+supply SSA as evidence. Read [Package rules](package-rules.md).
 
 ## 6. Suppressions
 

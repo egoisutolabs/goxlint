@@ -125,7 +125,8 @@ type File struct {
 	// rules share it, and the index is built on the first UsesOf call.
 	uses *useIndex
 	// ssa is the per-package SSA index. LintAll sets it when an enabled rule
-	// has NeedsSSA. Files that share a types.Package share the index.
+	// has NeedsSSA, and also on disabled files that a NeedsSSA package rule
+	// can use as evidence. Files that share a types.Package share the index.
 	ssa *ssaIndex
 }
 

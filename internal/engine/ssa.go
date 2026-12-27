@@ -162,7 +162,7 @@ func ruleNeedsTypes(rule *goxlint.Rule) bool {
 	return rule != nil && (rule.Meta.NeedsTypes || rule.Meta.NeedsSSA)
 }
 
-func attachSSA(files []File, rules [][]ConfiguredRule, prebuilt *ssa.Package) {
+func attachSSA(files []File, rules [][]ConfiguredRule, groups [][]int, prebuilt *ssa.Package) {
 	needed := map[*types.Package]bool{}
 	for i, f := range files {
 		if f.Pkg == nil {
@@ -172,6 +172,19 @@ func attachSSA(files []File, rules [][]ConfiguredRule, prebuilt *ssa.Package) {
 			if cr.Severity != Off && cr.Rule != nil && cr.Rule.Meta.NeedsSSA {
 				needed[f.Pkg] = true
 				break
+			}
+		}
+	}
+	// A package rule can use a disabled file as evidence. Production files and
+	// internal tests belong to different types.Package values, so enable SSA
+	// for every typed package in the analysis group.
+	for _, group := range groups {
+		if !packageNeedsSSA(rules, group) {
+			continue
+		}
+		for _, i := range group {
+			if files[i].Pkg != nil {
+				needed[files[i].Pkg] = true
 			}
 		}
 	}
@@ -193,6 +206,17 @@ func attachSSA(files []File, rules [][]ConfiguredRule, prebuilt *ssa.Package) {
 			files[i].ssa = idx
 		}
 	}
+}
+
+func packageNeedsSSA(rules [][]ConfiguredRule, group []int) bool {
+	for _, i := range group {
+		for _, cr := range rules[i] {
+			if cr.Severity != Off && cr.Rule != nil && cr.Rule.Meta.NeedsSSA && cr.Rule.AnalyzePackage != nil {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func bindSSA(ctx *goxlint.Context, rule *goxlint.Rule, idx *ssaIndex) {
