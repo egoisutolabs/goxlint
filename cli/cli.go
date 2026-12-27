@@ -46,6 +46,8 @@ func Main(plugins ...goxlint.Plugin) {
 // Run runs goxlint and returns the exit code: 0 success, 1 lint failure,
 // 2 usage or operational error (including incomplete loading).
 // With --stdin-filename, it reads source from os.Stdin.
+// The lsp subcommand reads JSON-RPC from os.Stdin and writes it to stdout.
+// lsp returns 0 after a clean shutdown and exit, and 1 on a protocol or flag error.
 func Run(args []string, stdout, stderr io.Writer, plugins ...goxlint.Plugin) int {
 	return run(args, os.Stdin, stdout, stderr, plugins...)
 }
@@ -58,6 +60,8 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer, plugins ...go
 			return listRulesCommand(args[1:], stdout, stderr, reg)
 		case "init":
 			return initConfig(args[1:], stdout, stderr, reg)
+		case "lsp":
+			return lspCommand(args[1:], stdin, stdout, stderr, reg)
 		}
 	}
 	code, err := lint(args, stdin, stdout, stderr, reg)
@@ -110,7 +114,7 @@ func lint(args []string, stdin io.Reader, stdout, stderr io.Writer, reg *config.
 	fs.Var(severityFlag{"warn", &overrides}, "W", "warn on a rule or category (repeatable)")
 	fs.Var(severityFlag{"off", &overrides}, "A", "allow (disable) a rule or category (repeatable)")
 	fs.Usage = func() {
-		fmt.Fprintln(stderr, "usage: goxlint [flags] [packages]\n       goxlint rules\n       goxlint init\n\nflags:")
+		fmt.Fprintln(stderr, "usage: goxlint [flags] [packages]\n       goxlint rules\n       goxlint init\n       goxlint lsp    experimental language server over stdio\n\nflags:")
 		fs.PrintDefaults()
 	}
 
