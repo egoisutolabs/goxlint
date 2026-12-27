@@ -10,6 +10,7 @@ Your linter gets its command line from `cli.Main`. This document uses the name
 | `goxlint [flags] [patterns]` | Lint the packages or files that the patterns select. |
 | `goxlint rules [flags]` | Show a table or JSON array of registered rules. |
 | `goxlint init` | Write `.goxlintrc.json` in the current directory. `-C` selects another directory. |
+| `goxlint lsp [flags]` | Run the experimental language server on stdin and stdout. |
 | `goxlint -h` | Show the usage text. |
 
 ### Lint
@@ -51,6 +52,7 @@ to that directory. SARIF paths use the repository root. goxlint searches for
 that root from the directory that `-C` selects. Read [sarif](#sarif).
 `goxlint init` writes `.goxlintrc.json` in that directory.
 `goxlint rules` reads the configuration from that directory.
+`goxlint lsp` loads the configuration and packages from that directory.
 
 `-C` selects a directory. `-c` selects a configuration file. You can put `-C`
 before or after the patterns. You can also put it before or after other flags.
@@ -59,10 +61,12 @@ before or after the patterns. You can also put it before or after other flags.
 goxlint ./... -C ../..
 goxlint rules -C ../.. --format json
 goxlint init -C ../..
+goxlint lsp -C ../..
 ```
 
-If the directory does not exist, or the path is not a directory, goxlint exits
-with code `2`.
+If the directory does not exist, or the path is not a directory, a lint run,
+`goxlint rules`, and `goxlint init` exit with code `2`. `goxlint lsp` exits
+with code `1`.
 
 ### Source from stdin
 
@@ -152,6 +156,36 @@ goxlint rules --format json -c ./config/.goxlintrc.json
 select another directory. The file enables the `correctness` category with
 `warn`, and sets each registered rule to `error`. If the file exists, the
 command does not change it and exits with `2`.
+
+### lsp
+
+`goxlint lsp` runs the experimental language server. The editor talks to the
+server with JSON-RPC 2.0 on stdin and stdout. Usage errors go to stderr.
+
+```sh
+goxlint lsp
+goxlint lsp -C ../..
+goxlint lsp -c ./config/.goxlintrc.json -tags integration,e2e
+```
+
+| Flag | Value | Action |
+| --- | --- | --- |
+| `-C` | directory | Select the directory for the server before config discovery. Relative paths start in this directory. |
+| `-c` | path | Use this configuration file. If you do not use `-c`, the server finds the nearest `.goxlintrc.json`. |
+| `-tags` | list | Use these build tags in typed mode, for example `-tags integration,e2e`. |
+| `-h`, `--help` | | Show the usage text. |
+
+The server lints a Go buffer on `textDocument/didOpen` and
+`textDocument/didSave`. It offers `safe` and `suggestion` fixes, and an
+`Ignore <rule> on this line` code action. It does not offer `dangerous`
+fixes. Read [Editors](editors.md) for capabilities and client setup.
+
+| Code | Condition |
+| --- | --- |
+| `0` | The client sent `shutdown` and then `exit`. Help also exits with `0`. |
+| `1` | A usage error, an invalid `-C` directory, `exit` without `shutdown`, or a transport error. |
+
+Lint, `rules`, and `init` use the codes in [Exit codes](#exit-codes).
 
 ## Flags
 

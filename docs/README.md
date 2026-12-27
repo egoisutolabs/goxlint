@@ -13,12 +13,13 @@ Read the documents in this order if you are new to goxlint.
 4. [A rule from a spec](rule-from-a-spec.md): one spec, its test file, and its rule.
 5. [Configuration](configuration.md): the `.goxlintrc.json` file.
 6. [Command line](cli.md): commands, flags, output formats, and exit codes.
-7. [Fixes](fixes.md): attach fixes to reports, and apply them.
-8. [Suppressions](suppressions.md): disable a rule for one line or one file.
-9. [Package rules](package-rules.md): examine all files of a package together.
-10. [go/analysis adapter](go-analysis.md): run rules with existing analysis drivers.
-11. [How goxlint works](how-goxlint-works.md): the internal order of operations.
-12. [Benchmarks](benchmarks.md): measure the engine, and compare a run with other linters.
+7. [Editors](editors.md): run the experimental language server in an editor.
+8. [Fixes](fixes.md): attach fixes to reports, and apply them.
+9. [Suppressions](suppressions.md): disable a rule for one line or one file.
+10. [Package rules](package-rules.md): examine all files of a package together.
+11. [go/analysis adapter](go-analysis.md): run rules with existing analysis drivers.
+12. [How goxlint works](how-goxlint-works.md): the internal order of operations.
+13. [Benchmarks](benchmarks.md): measure the engine, and compare a run with other linters.
 
 The repository also contains agent skills in [`skills/`](../skills). The install
 command is in [Getting started](getting-started.md#agent-skills).
@@ -53,6 +54,7 @@ These documents use these terms with these meanings.
 | Capture | The nodes that a pattern variable records. |
 | Exception | A pattern that removes a match. |
 | Suppression | A `//goxlint:ignore` comment. |
+| Language server | The experimental `lsp` subcommand. It reports diagnostics and code actions to an editor. |
 | Syntax mode | goxlint parses files only. Rules do not get type information. |
 | Typed mode | goxlint loads packages and type-checks them. |
 | Use | One place where the source refers to an object. The type is `goxlint.Use`. |

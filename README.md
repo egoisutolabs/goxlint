@@ -138,6 +138,7 @@ related locations.
 **It runs where the code is.**
 - Output for people (code frames) and for tools: `unix`, `json`, `github` annotations, and `sarif` for code scanning.
 - `--stdin-filename` lints an unsaved buffer. In typed mode the buffer replaces the file on disk through a `go/packages` overlay. With a fix flag, it writes the fixed source to stdout. This is the hook for editors and coding agents.
+- The experimental [`lsp` subcommand](docs/editors.md) runs the same rules as a language server over stdio. It reports diagnostics on open and save, and it offers safe and suggestion fixes as code actions.
 - The [go/analysis adapter](docs/go-analysis.md) runs the same rules under `go vet -vettool`, `multichecker`, and golangci-lint module plugins.
 
 goxlint depends only on `golang.org/x/tools`, and it lints itself in CI on
@@ -151,9 +152,11 @@ Linux, macOS, and Windows.
 - **You need data-flow analysis.** Rules see the syntax tree and `go/types`, not
   how values move through a function. A rule like "every path closes the rows"
   is hard to write today ([#34](https://github.com/egoisutolabs/goxlint/issues/34)).
-- **You want results in your editor as you type.** There is no language server
-  yet ([#15](https://github.com/egoisutolabs/goxlint/issues/15)). The pieces it
-  needs, such as stdin overlays and related locations, exist.
+- **You want results in your editor as you type.** The experimental
+  [`lsp` subcommand](docs/editors.md) reports diagnostics when you open or save
+  a Go file. It does not lint while you type. Dedicated editor extensions, such
+  as a VS Code extension, remain future work
+  ([#15](https://github.com/egoisutolabs/goxlint/issues/15)).
 - **You lint a very large repository on every keystroke.** There is no result
   cache. Each run loads and lints everything again. In typed mode the load
   step type-checks every dependency. [Benchmarks](docs/benchmarks.md) records
@@ -169,6 +172,7 @@ The current release is [v0.1.0](https://github.com/egoisutolabs/goxlint/releases
 goxlint needs Go 1.26 or later. Before v0.0.2 the module was named `goose-lint`.
 
 [Documentation](docs/README.md) ·
+[Editors](docs/editors.md) ·
 [Discussions](https://github.com/egoisutolabs/goxlint/discussions) ·
 [Contributing](CONTRIBUTING.md) ·
 [Security](SECURITY.md) ·
