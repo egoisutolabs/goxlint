@@ -168,7 +168,7 @@ func TestMalformedFrameContinues(t *testing.T) {
 	var log bytes.Buffer
 	clientR, serverW := io.Pipe()
 	serverR, clientW := io.Pipe()
-	s := NewServer(serverR, serverW)
+	s := NewServer(serverR, serverW, Options{})
 	s.Log = &log
 	done := make(chan error, 1)
 	go func() { done <- s.Run() }()
@@ -201,7 +201,7 @@ func TestMalformedFrameContinues(t *testing.T) {
 func TestRunClosedPipe(t *testing.T) {
 	serverR, clientW := io.Pipe()
 	clientR, serverW := io.Pipe()
-	s := NewServer(serverR, serverW)
+	s := NewServer(serverR, serverW, Options{})
 	done := make(chan error, 1)
 	go func() { done <- s.Run() }()
 	t.Cleanup(func() {

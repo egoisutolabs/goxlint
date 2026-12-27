@@ -10,6 +10,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/egoisutolabs/goxlint/internal/config"
 	"github.com/egoisutolabs/goxlint/internal/lsp/jsonrpc"
 )
 
@@ -29,15 +30,27 @@ type serverState int
 // JSON-RPC result payload. A notification ignores both return values.
 type handlerFunc func(params json.RawMessage) (any, *jsonrpc.Error)
 
+// Options configures linting for a Server. Dir is the working directory
+// passed to lintrun. Registry is the plugin registry. ConfigPath and Tags
+// match the CLI -c and --tags flags.
+type Options struct {
+	Registry   *config.Registry
+	ConfigPath string
+	Tags       []string
+	Dir        string
+}
+
 // Server runs the Language Server Protocol over a JSON-RPC stream.
 // Create one with NewServer, register extra methods with Handle, then call Run.
 type Server struct {
-	r        *jsonrpc.Reader
-	w        *jsonrpc.Writer
-	handlers map[string]handlerFunc
-	state    serverState
-	ready    bool
-	rootURI  string
+	r         *jsonrpc.Reader
+	w         *jsonrpc.Writer
+	handlers  map[string]handlerFunc
+	state     serverState
+	ready     bool
+	rootURI   string
+	opts      Options
+	documents map[string]*document
 
 	mu sync.Mutex
 
@@ -46,17 +59,23 @@ type Server struct {
 }
 
 // NewServer returns a Server that reads from r and writes to w.
-// It registers the initialize, initialized, and shutdown handlers.
-func NewServer(r io.Reader, w io.Writer) *Server {
+// It registers the initialize, initialized, shutdown, and text document handlers.
+func NewServer(r io.Reader, w io.Writer, opts Options) *Server {
 	s := &Server{
-		r:        jsonrpc.NewReader(r),
-		w:        jsonrpc.NewWriter(w),
-		handlers: make(map[string]handlerFunc),
-		state:    stateInit,
+		r:         jsonrpc.NewReader(r),
+		w:         jsonrpc.NewWriter(w),
+		handlers:  make(map[string]handlerFunc),
+		state:     stateInit,
+		opts:      opts,
+		documents: make(map[string]*document),
 	}
 	s.Handle("initialize", s.handleInitialize)
 	s.Handle("initialized", s.handleInitialized)
 	s.Handle("shutdown", s.handleShutdown)
+	s.Handle("textDocument/didOpen", s.handleDidOpen)
+	s.Handle("textDocument/didChange", s.handleDidChange)
+	s.Handle("textDocument/didSave", s.handleDidSave)
+	s.Handle("textDocument/didClose", s.handleDidClose)
 	return s
 }
 
