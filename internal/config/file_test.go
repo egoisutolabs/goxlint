@@ -130,6 +130,26 @@ func TestLoadRejectsInvalidFiles(t *testing.T) {
 	}
 }
 
+func TestNeedsSSAOverrideRequestsTypes(t *testing.T) {
+	t.Parallel()
+	reg := NewRegistry(goxlint.Plugin{Name: "demo", Rules: []*goxlint.Rule{
+		{Meta: goxlint.Meta{Name: "ssa", Category: goxlint.Correctness, NeedsSSA: true}},
+	}})
+	cfg := Default()
+	cfg.Categories = map[goxlint.Category]string{"correctness": "off"}
+	cfg.Overrides = []Override{{
+		Files: []string{"*_test.go"},
+		Rules: map[string]RuleSetting{"demo/ssa": {Severity: engine.Error}},
+	}}
+	resolved, err := Resolve(cfg, reg, t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !resolved.AnyOverrideNeedsTypes(reg) {
+		t.Fatal("NeedsSSA override did not request types")
+	}
+}
+
 func TestDefaultWarnsOnCorrectness(t *testing.T) {
 	t.Parallel()
 	reg := NewRegistry(goxlint.Plugin{Name: "demo", Rules: []*goxlint.Rule{

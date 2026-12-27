@@ -341,7 +341,7 @@ func typeCheck(t *testing.T, files []engine.File) {
 	}
 
 	for i := range files {
-		files[i].Pkg, files[i].Info = pkg, info
+		files[i].Pkg, files[i].Info, files[i].PackageSyntax = pkg, info, syntax
 	}
 }
 

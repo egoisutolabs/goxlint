@@ -9,6 +9,8 @@ import (
 	"go/types"
 	"strings"
 
+	"golang.org/x/tools/go/ssa"
+
 	"github.com/egoisutolabs/goxlint/internal/pattern"
 )
 
@@ -76,7 +78,8 @@ type Context struct {
 	File     *ast.File
 	Filename string
 	Source   []byte
-	// Pkg and TypesInfo are nil unless the rule's Meta.NeedsTypes is set.
+	// Pkg and TypesInfo are nil unless the rule's Meta.NeedsTypes or
+	// Meta.NeedsSSA is set. NeedsSSA implies type information.
 	Pkg       *types.Package
 	TypesInfo *types.Info
 
@@ -86,6 +89,10 @@ type Context struct {
 	// uses is the shared per-file index. The engine passes one function to
 	// every rule of a file. Nil when the file has no index.
 	uses func(obj types.Object) []Use
+	// SSA lookups are set by BindSSA. Nil when the rule does not set NeedsSSA.
+	ssaPackage func() *ssa.Package
+	ssaDecl    func(*ast.FuncDecl) *ssa.Function
+	ssaLit     func(*ast.FuncLit) *ssa.Function
 }
 
 // Use is one place where an object is referenced.
@@ -111,6 +118,12 @@ func NewContext(rule *Rule, ruleID string, fset *token.FileSet, file *ast.File, 
 		Rule:    rule, RuleID: ruleID, Fset: fset, File: file, Filename: filename, Source: src,
 		Pkg: pkg, TypesInfo: info, options: options, stack: stack, report: report, uses: uses,
 	}
+}
+
+// BindSSA attaches SSA lookups to the context. The engine calls it for a rule
+// with Meta.NeedsSSA. Rules use SSA, SSAFuncLit, and SSAPackage.
+func (c *Context) BindSSA(pkg func() *ssa.Package, decl func(*ast.FuncDecl) *ssa.Function, lit func(*ast.FuncLit) *ssa.Function) {
+	c.ssaPackage, c.ssaDecl, c.ssaLit = pkg, decl, lit
 }
 
 // Report records a diagnostic. It panics when the rule itself is broken (an
@@ -213,6 +226,37 @@ func (c *Context) Line(pos token.Pos) int { return c.Fset.PositionFor(pos, false
 // IsTestFile reports whether the file is a _test.go file.
 func (c *Context) IsTestFile() bool { return strings.HasSuffix(c.Filename, "_test.go") }
 
+// SSAPackage returns the SSA package for the current package, or nil.
+// It returns nil when the rule does not set Meta.NeedsSSA, when type
+// information is missing, or when SSA construction failed.
+func (c *Context) SSAPackage() *ssa.Package {
+	if c.ssaPackage == nil {
+		return nil
+	}
+	return c.ssaPackage()
+}
+
+// SSA returns the SSA function for a function or method declaration, or nil.
+// It returns nil when fn is nil, when the rule does not set Meta.NeedsSSA,
+// when type information is missing, or when SSA construction failed.
+func (c *Context) SSA(fn *ast.FuncDecl) *ssa.Function {
+	if c.ssaDecl == nil || fn == nil {
+		return nil
+	}
+	return c.ssaDecl(fn)
+}
+
+// SSAFuncLit returns the SSA function for a function literal, or nil.
+// Nested closures and literals in package variable initializers are included.
+// It returns nil when lit is nil, when the rule does not set Meta.NeedsSSA,
+// when type information is missing, or when SSA construction failed.
+func (c *Context) SSAFuncLit(lit *ast.FuncLit) *ssa.Function {
+	if c.ssaLit == nil || lit == nil {
+		return nil
+	}
+	return c.ssaLit(lit)
+}
+
 // TypeOf returns the type of expr, or nil without type information.
 func (c *Context) TypeOf(expr ast.Expr) types.Type {
 	if c.TypesInfo == nil {
@@ -251,7 +295,8 @@ func (c *Context) ObjectOfExpr(expr ast.Expr) types.Object {
 }
 
 // UsesOf returns the uses of obj in this file, in source order.
-// It returns nil when the rule does not set Meta.NeedsTypes, when obj is nil,
+// It returns nil when the rule does not set Meta.NeedsTypes and does not set
+// Meta.NeedsSSA, when obj is nil,
 // or when obj has no uses in this file.
 func (c *Context) UsesOf(obj types.Object) []Use {
 	if c.TypesInfo == nil || c.uses == nil || obj == nil {

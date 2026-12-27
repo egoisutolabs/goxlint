@@ -186,7 +186,7 @@ func lint(args []string, stdin io.Reader, stdout, stderr io.Writer, reg *config.
 		maxFix = goxlint.FixSafe
 	}
 
-	typed := resolved.AnyOverrideNeedsTypes(reg) || slices.ContainsFunc(resolved.AllRules(), func(r *goxlint.Rule) bool { return r.Meta.NeedsTypes })
+	typed := resolved.AnyOverrideNeedsTypes(reg) || slices.ContainsFunc(resolved.AllRules(), func(r *goxlint.Rule) bool { return r.Meta.NeedsTypes || r.Meta.NeedsSSA })
 	opts := engine.LoadOptions{Dir: cwd, Patterns: patterns, Typed: typed, Tags: lintrun.SplitTags(*tags), Ignore: resolved.Ignored}
 	var stdinPath string
 	var stdinSrc []byte
@@ -500,7 +500,7 @@ func listRules(w io.Writer, reg *config.Registry) int {
 		m := reg.Rules[id].Meta
 		scope := ruleScope(reg.Rules[id])
 		types := ""
-		if m.NeedsTypes {
+		if m.NeedsTypes || m.NeedsSSA {
 			types = "yes"
 		}
 		fix := ""
@@ -607,6 +607,7 @@ type ruleJSON struct {
 	Scope       string            `json:"scope"`
 	Fixable     string            `json:"fixable"`
 	NeedsTypes  bool              `json:"needsTypes"`
+	NeedsSSA    bool              `json:"needsSSA"`
 	Messages    map[string]string `json:"messages"`
 	Enabled     string            `json:"enabled"`
 }
@@ -629,6 +630,7 @@ func listRulesJSON(w, stderr io.Writer, reg *config.Registry, resolved *config.R
 			Scope:       ruleScope(rule),
 			Fixable:     rule.Meta.Fixable.String(),
 			NeedsTypes:  rule.Meta.NeedsTypes,
+			NeedsSSA:    rule.Meta.NeedsSSA,
 			Messages:    messages,
 			Enabled:     resolved.Severity(id),
 		})

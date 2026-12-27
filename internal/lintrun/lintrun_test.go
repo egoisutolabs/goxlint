@@ -11,6 +11,41 @@ import (
 	"github.com/egoisutolabs/goxlint/internal/engine"
 )
 
+func TestLintNeedsSSAEnablesTypedMode(t *testing.T) {
+	dir := testdataModule(t)
+	src := []byte("package pkg\n\nfunc f() {}\n")
+	rule := &goxlint.Rule{
+		Meta: goxlint.Meta{Name: "ssa", Category: goxlint.Correctness, NeedsSSA: true},
+		Create: func(ctx *goxlint.Context) goxlint.Visitor {
+			return goxlint.Visit(goxlint.On(func(fn *ast.FuncDecl) {
+				if ctx.TypesInfo == nil || ctx.SSA(fn) == nil {
+					ctx.Report(goxlint.Diagnostic{Node: fn.Name, Message: "missing ssa"})
+				}
+			}))
+		},
+	}
+	cfg := filepath.Join(t.TempDir(), ".goxlintrc.json")
+	if err := os.WriteFile(cfg, []byte(`{"rules":{"test/ssa":"error"}}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	result, err := Lint(Request{
+		Dir:        dir,
+		Filename:   filepath.Join("pkg", "buffer.go"),
+		Source:     src,
+		ConfigPath: cfg,
+		Registry:   config.NewRegistry(goxlint.Plugin{Name: "test", Rules: []*goxlint.Rule{rule}}),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !result.Typed {
+		t.Fatal("NeedsSSA did not enable typed mode")
+	}
+	if len(result.Diagnostics) != 0 {
+		t.Fatalf("unexpected diagnostics: %+v", result.Diagnostics)
+	}
+}
+
 func TestLintOverlayBuffer(t *testing.T) {
 	dir := testdataModule(t)
 	src := []byte("package pkg\n\nvar bad = 1\nvar typed = \"buffer\"\n")

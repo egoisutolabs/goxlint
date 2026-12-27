@@ -163,9 +163,9 @@ For more information, read [Suppressions](suppressions.md).
 ## Typed mode and syntax mode
 
 goxlint selects the load mode from the configuration. If one or more enabled
-rules have `NeedsTypes`, goxlint uses typed mode. This includes rules that only an
-override enables. If no enabled rule needs types, goxlint uses syntax mode. Syntax
-mode is much faster.
+rules have `NeedsTypes` or `NeedsSSA`, goxlint uses typed mode. This includes
+rules that only an override enables. `NeedsSSA` needs types. If no enabled rule
+needs types, goxlint uses syntax mode. Syntax mode is much faster.
 
 The summary line of the `default` format shows the mode. For more information,
 read [How goxlint works](how-goxlint-works.md).

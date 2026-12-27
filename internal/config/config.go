@@ -272,6 +272,7 @@ func (r *Resolved) RulesFor(path string, reg *Registry) []engine.ConfiguredRule 
 // AllRules returns the rules enabled by the base configuration.
 // Rules that only an override enables are not included.
 // AnyOverrideNeedsTypes reports override rules that need type information.
+// A rule with NeedsSSA needs types.
 func (r *Resolved) AllRules() []*goxlint.Rule {
 	var out []*goxlint.Rule
 	for _, cr := range r.base {
@@ -293,10 +294,11 @@ func (r *Resolved) Severity(id string) string {
 }
 
 // AnyOverrideNeedsTypes reports whether an override enables a rule needing types.
+// NeedsSSA implies types.
 func (r *Resolved) AnyOverrideNeedsTypes(reg *Registry) bool {
 	for _, o := range r.overrides {
 		for id, s := range o.rules {
-			if s.Severity != engine.Off && reg.Rules[id].Meta.NeedsTypes {
+			if s.Severity != engine.Off && (reg.Rules[id].Meta.NeedsTypes || reg.Rules[id].Meta.NeedsSSA) {
 				return true
 			}
 		}

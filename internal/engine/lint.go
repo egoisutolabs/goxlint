@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"golang.org/x/tools/go/ast/inspector"
+	"golang.org/x/tools/go/ssa"
 
 	"github.com/egoisutolabs/goxlint"
 	"github.com/egoisutolabs/goxlint/internal/pattern"
@@ -85,6 +86,9 @@ type LintOptions struct {
 	// SinglePackage treats all input files as one package, as in an analysis.Pass.
 	SinglePackage            bool
 	ReportUnusedSuppressions Severity
+	// SSA is a prebuilt SSA package from an analysis driver. Nil means the
+	// engine builds SSA itself when a rule needs it.
+	SSA *ssa.Package
 }
 
 // Fix is a resolved fix with byte-offset edits.
@@ -109,6 +113,10 @@ type File struct {
 	// Pkg and Info are nil in syntax-only mode.
 	Pkg  *types.Package
 	Info *types.Info
+	// PackageSyntax is the complete syntax used to type-check Pkg. It can
+	// include generated files, ignored files, and production files that belong
+	// to a test variant. SSA construction needs this list. Nil means use AST.
+	PackageSyntax []*ast.File
 	// Incomplete marks a file whose package, or a dependency, failed to load.
 	// Package rules and the unused-suppression audit skip it, and the CLI
 	// applies no fixes to it.
@@ -116,6 +124,10 @@ type File struct {
 	// uses is the per-file use index. LintAll sets it. File rules and package
 	// rules share it, and the index is built on the first UsesOf call.
 	uses *useIndex
+	// ssa is the per-package SSA index. LintAll sets it when an enabled rule
+	// has NeedsSSA, and also on disabled files that a NeedsSSA package rule
+	// can use as evidence. Files that share a types.Package share the index.
+	ssa *ssaIndex
 }
 
 type handler struct {
@@ -156,19 +168,20 @@ func lintFile(f File, rules []ConfiguredRule, opts LintOptions, timings map[stri
 		if cr.Rule.Create == nil {
 			continue
 		}
-		if cr.Rule.Meta.NeedsTypes && f.Info == nil {
+		if ruleNeedsTypes(cr.Rule) && f.Info == nil {
 			opts.ReportUnusedSuppressions = Off
 			continue
 		}
 		var pkg *types.Package
 		var info *types.Info
-		if cr.Rule.Meta.NeedsTypes {
+		if ruleNeedsTypes(cr.Rule) {
 			pkg, info = f.Pkg, f.Info
 		}
 		report := func(d goxlint.Diagnostic) {
 			diags = append(diags, resolve(f, tokFile, cr, d, packageFiles))
 		}
 		ctx := goxlint.NewContext(cr.Rule, cr.ID, f.Fset, f.AST, f.Filename, f.Source, pkg, info, cr.Options, &stack, report, f.uses.lookup)
+		bindSSA(ctx, cr.Rule, f.ssa)
 		var start time.Time
 		if timings != nil {
 			start = time.Now()

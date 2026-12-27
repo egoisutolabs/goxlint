@@ -142,7 +142,8 @@ These conditions apply to the `Code` field:
 - Each case is one file.
 
 `goxlinttest` always type-checks the code. The rule gets the type information
-only when it has `NeedsTypes`. This is the same behavior as in the linter.
+only when it has `NeedsTypes` or `NeedsSSA`. The rule gets SSA form only when
+it has `NeedsSSA`. This is the same behavior as in the linter.
 
 ## Fixes
 
@@ -255,7 +256,8 @@ zero value are not checked. Lines are relative to each source string in
 `Files`. If a file has no package clause, the harness adds `package p` and
 adjusts diagnostic lines, as `Run` does. All files must have the same package
 name. The harness type-checks them together. Unused variables and imports are
-permitted. Type information reaches the rule only if it has `NeedsTypes`.
+permitted. Type information reaches the rule only if it has `NeedsTypes` or
+`NeedsSSA`. SSA form reaches the rule only if it has `NeedsSSA`.
 
 Use `test/rule` in suppression comments. Suppressions apply to diagnostics from
 both rule phases. The harness does not report unused suppressions. An internal

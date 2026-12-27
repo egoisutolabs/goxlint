@@ -17,6 +17,8 @@ import (
 
 	"golang.org/x/tools/go/analysis"
 	"golang.org/x/tools/go/analysis/analysistest"
+	"golang.org/x/tools/go/analysis/passes/buildssa"
+	"golang.org/x/tools/go/ssa"
 
 	"github.com/egoisutolabs/goxlint"
 	"github.com/egoisutolabs/goxlint/goxlintanalysis"
@@ -56,6 +58,78 @@ func TestVisitorAndSuppressions(t *testing.T) {
 	if d.Category != "suspicious" || d.Message != "avoid bad\nUse good instead." {
 		t.Fatalf("lost metadata: %+v", d)
 	}
+}
+
+func TestNeedsSSARequiresBuildSSA(t *testing.T) {
+	plain := goxlintanalysis.Analyzer("acme", identifierRule(goxlint.FixNone))
+	if len(plain.Requires) != 0 {
+		t.Fatalf("plain rule requires %v", plain.Requires)
+	}
+	rule := auditAnalyzerRule()
+	a := goxlintanalysis.Analyzer("acme", rule)
+	if len(a.Requires) != 1 || a.Requires[0] != buildssa.Analyzer {
+		t.Fatalf("NeedsSSA requires %v, want buildssa", a.Requires)
+	}
+	analysistest.Run(t, analysistest.TestData(), a, "ssa")
+}
+
+func auditAnalyzerRule() *goxlint.Rule {
+	return &goxlint.Rule{
+		Meta: goxlint.Meta{Name: "audit", NeedsSSA: true},
+		Create: func(ctx *goxlint.Context) goxlint.Visitor {
+			if ctx.Pkg == nil || ctx.TypesInfo == nil {
+				panic("NeedsSSA did not provide type information")
+			}
+			return goxlint.Visit(goxlint.On(func(fn *ast.FuncDecl) {
+				if !strings.HasPrefix(fn.Name.Name, "Handler") {
+					return
+				}
+				ssaFn := ctx.SSA(fn)
+				if ssaFn == nil {
+					ctx.Report(goxlint.Diagnostic{Node: fn.Name, Message: "missing ssa"})
+					return
+				}
+				if missesCall(ssaFn, "audit") {
+					ctx.Report(goxlint.Diagnostic{Node: fn.Name, Message: fn.Name.Name + " misses audit"})
+				}
+			}))
+		},
+	}
+}
+
+func missesCall(fn *ssa.Function, name string) bool {
+	if fn == nil || len(fn.Blocks) == 0 {
+		return false
+	}
+	type state struct {
+		block *ssa.BasicBlock
+		seen  bool
+	}
+	queue := []state{{block: fn.Blocks[0]}}
+	visited := map[state]bool{}
+	for len(queue) > 0 {
+		cur := queue[0]
+		queue = queue[1:]
+		if visited[cur] {
+			continue
+		}
+		visited[cur] = true
+		seen := cur.seen
+		for _, instr := range cur.block.Instrs {
+			if call, ok := instr.(ssa.CallInstruction); ok {
+				if callee := call.Common().StaticCallee(); callee != nil && callee.Name() == name {
+					seen = true
+				}
+			}
+			if _, ok := instr.(*ssa.Return); ok && !seen {
+				return true
+			}
+		}
+		for _, succ := range cur.block.Succs {
+			queue = append(queue, state{block: succ, seen: seen})
+		}
+	}
+	return false
 }
 
 func TestUsesOf(t *testing.T) {

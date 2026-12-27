@@ -70,6 +70,7 @@ var MaxParams = &goxlint.Rule{
 | `Messages` | Message templates. The key is a message ID. Read [Messages](#messages). |
 | `Fixable` | The most dangerous fix level that the rule can make. The default is `goxlint.FixNone`. Read [Fixes](fixes.md). |
 | `NeedsTypes` | Set to `true` when the rule uses type information. |
+| `NeedsSSA` | Set to `true` when the rule uses SSA form. This field also gives the rule type information. |
 
 The rule ID is `<plugin>/<name>`. Users write this ID in the configuration and
 in suppression comments.
@@ -157,8 +158,8 @@ reports diagnostics.
 | `File` | The `*ast.File`. |
 | `Filename` | The absolute path of the file. |
 | `Source` | The contents of the file. |
-| `Pkg` | The `*types.Package`. It is `nil` if the rule does not have `NeedsTypes`. |
-| `TypesInfo` | The `*types.Info`. It is `nil` if the rule does not have `NeedsTypes`. |
+| `Pkg` | The `*types.Package`. It is `nil` if the rule has neither `NeedsTypes` nor `NeedsSSA`. |
+| `TypesInfo` | The `*types.Info`. It is `nil` if the rule has neither `NeedsTypes` nor `NeedsSSA`. |
 | `Enabled` | For package rules only. Read [Package rules](package-rules.md). |
 
 Do not change the AST, the source, or the type information. Other rules use
@@ -184,7 +185,10 @@ the same data.
 | `ObjectOfExpr(expr)` | The object that an identifier or a selector names. This includes a definition. `nil` for other expressions and without type information. |
 | `CalleeFunc(call)` | The function or method that the call refers to, or `nil`. An explicit instantiation and a method expression are included. |
 | `IsPkgFunc(call, path, names...)` | `true` if the call is a call to one of the package-level functions `path.name`. |
-| `UsesOf(obj)` | The uses of the object in this file, in source order. `nil` when the rule does not set `NeedsTypes`. |
+| `UsesOf(obj)` | The uses of the object in this file, in source order. `nil` when the rule sets neither `NeedsTypes` nor `NeedsSSA`. |
+| `SSA(fn)` | The `*ssa.Function` for a function or method declaration. `nil` when SSA is not available. |
+| `SSAFuncLit(lit)` | The `*ssa.Function` for a function literal. Nested closures are included. `nil` when SSA is not available. |
+| `SSAPackage()` | The `*ssa.Package` of the current package. `nil` when SSA is not available. |
 | `ReplaceMatch(m, template)` | An edit that replaces the match with `template`. Read [Patterns](#patterns). |
 
 `Parent` and `Ancestors` are correct only while a handler runs. Do not keep
@@ -348,6 +352,53 @@ mode. Do not set `NeedsTypes` when the syntax tree is sufficient.
 If type information is not available for a file, goxlint does not run the rule on
 that file. This can occur when you call the engine without types.
 
+## SSA form
+
+Set `NeedsSSA: true` to get SSA form. `NeedsSSA` also sets type information.
+The context then has `Pkg` and `TypesInfo`. Call `SSA`, `SSAFuncLit`, and
+`SSAPackage` to read the SSA form.
+
+```go
+goxlint.On(func(fn *ast.FuncDecl) {
+	ssaFn := ctx.SSA(fn)
+	if ssaFn == nil {
+		return
+	}
+	for _, block := range ssaFn.Blocks {
+		for _, instr := range block.Instrs {
+			_ = instr
+		}
+	}
+})
+```
+
+`SSA` returns the SSA function for a function declaration or a method
+declaration. `SSAFuncLit` returns the SSA function for a function literal.
+This includes a nested closure and a literal in a package variable
+initializer. `SSAPackage` returns the SSA package.
+
+These methods return `nil` in these conditions:
+
+- The rule does not set `NeedsSSA`.
+- Type information is not available.
+- goxlint cannot build SSA for the package.
+
+goxlint builds SSA one time for each typed package. It builds SSA only when an
+enabled rule has `NeedsSSA`. Rules of that package share the result. A package
+rule can also read SSA on a file where the rule is off.
+
+Use SSA for a check inside one function. Examples are the order of calls on
+each path, and the values that reach a call. Positions from SSA values and
+instructions are valid report positions. goxlint maps them to physical
+positions.
+
+**CAUTION:** One enabled rule with `NeedsSSA` puts the full run in typed mode.
+SSA construction is extra work after type-checking. Do not set `NeedsSSA` when
+the syntax tree or type information is sufficient.
+
+Import `golang.org/x/tools/go/ssa` in the rule. goxlint already depends on that
+module.
+
 `CalleeFunc` returns the function or method that a call names. The call can be
 an explicit instantiation, such as `id[int](v)` or `pair[int, string](a, b)`.
 The call can be a method expression, such as `T.M(v)` or `(*T).M(v)`.
@@ -358,8 +409,8 @@ A use is one place where the source refers to an object. Call `UsesOf` with
 the object. `UsesOf` returns each use of a variable, a parameter, a field, or
 a function.
 
-Set `NeedsTypes` to `true` before you call `UsesOf`. When the rule does not
-set `NeedsTypes`, `UsesOf` returns nil.
+Set `NeedsTypes` or `NeedsSSA` to `true` before you call `UsesOf`. When the
+rule sets neither field, `UsesOf` returns nil.
 
 The uses are in source order. A definition is not a use. A field key in a
 struct literal (`T{F: v}`) is a use. The parent of that key is the key-value
