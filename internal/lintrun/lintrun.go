@@ -68,7 +68,7 @@ func Lint(req Request) (*Result, error) {
 		return nil, err
 	}
 
-	typed := resolved.AnyOverrideNeedsTypes(req.Registry) || slices.ContainsFunc(resolved.AllRules(), func(r *goxlint.Rule) bool { return r.Meta.NeedsTypes })
+	typed := resolved.AnyOverrideNeedsTypes(req.Registry) || slices.ContainsFunc(resolved.AllRules(), func(r *goxlint.Rule) bool { return r.Meta.NeedsTypes || r.Meta.NeedsSSA })
 	path, err := ResolvePath(req.Dir, req.Filename)
 	if err != nil {
 		return nil, err

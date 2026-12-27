@@ -25,6 +25,10 @@ func LintAll(files []File, rulesFor func(filename string) []ConfiguredRule, opts
 	out := make([][]Diagnostic, len(files))
 	rules := make([][]ConfiguredRule, len(files))
 	fileOpts := make([]LintOptions, len(files))
+	for i := range files {
+		rules[i] = rulesFor(files[i].Filename)
+	}
+	attachSSA(files, rules, opts.SSA)
 	groups := packageGroups(files, opts.SinglePackage)
 	// A FileSet can also contain dependencies, excluded files, or old parses.
 	// Allow only the actual token files loaded for this package, not just names.
@@ -46,7 +50,6 @@ func LintAll(files []File, rulesFor func(filename string) []ConfiguredRule, opts
 			measured = make(map[string]time.Duration)
 			timings[i] = measured
 		}
-		rules[i] = rulesFor(files[i].Filename)
 		out[i], fileOpts[i] = lintFile(files[i], rules[i], opts, measured, packageFiles[i])
 	})
 	parallel(len(groups), func(i int) {
@@ -116,7 +119,7 @@ func lintPackage(files []File, group []int, rules [][]ConfiguredRule, out [][]Di
 		cr := byID[id]
 		incomplete := false
 		for _, i := range group {
-			incomplete = incomplete || files[i].Incomplete || (cr.Rule.Meta.NeedsTypes && files[i].Info == nil)
+			incomplete = incomplete || files[i].Incomplete || (ruleNeedsTypes(cr.Rule) && files[i].Info == nil)
 		}
 		if incomplete {
 			disableSuppressionAudit(group, opts)
@@ -141,7 +144,7 @@ func lintPackage(files []File, group []int, rules [][]ConfiguredRule, out [][]Di
 			var stack []ast.Node
 			var pkg *types.Package
 			var info *types.Info
-			if cr.Rule.Meta.NeedsTypes {
+			if ruleNeedsTypes(cr.Rule) {
 				pkg, info = f.Pkg, f.Info
 			}
 			report := func(d goxlint.Diagnostic) {
@@ -150,6 +153,7 @@ func lintPackage(files []File, group []int, rules [][]ConfiguredRule, out [][]Di
 				}
 			}
 			ctx := goxlint.NewContext(cr.Rule, id, f.Fset, f.AST, f.Filename, f.Source, pkg, info, configured.Options, &stack, report, f.uses.lookup)
+			bindSSA(ctx, cr.Rule, f.ssa)
 			ctx.Enabled = configured.Severity != Off
 			contexts[j] = ctx
 		}

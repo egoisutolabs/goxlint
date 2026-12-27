@@ -59,7 +59,7 @@ Choose these values from the spec. Write them in `goxlint.Meta` before the handl
 2. Read the category list in the writing-rules document. Use `goxlint.Restriction` for a project policy. Use `goxlint.Correctness` only when the code is wrong.
 3. Add one message ID for each distinct problem. The template says what is wrong. Put the correction in `Help`.
 4. Choose the smallest concrete `go/ast` type that contains the problem. An interface type such as `ast.Expr` visits every node of the file.
-5. Set `NeedsTypes` to true when the rule calls `IsPkgFunc`, `CalleeFunc`, `TypeOf`, or `ObjectOf`. Set it to true when the rule must see every file of the package. Leave it false when the syntax tree is sufficient.
+5. Set `NeedsTypes` to true when the rule calls `IsPkgFunc`, `CalleeFunc`, `TypeOf`, or `ObjectOf`. Set it to true when the rule must see every file of the package. Set `NeedsSSA` to true when the rule calls `SSA`, `SSAFuncLit`, or `SSAPackage`. `NeedsSSA` also gives type information. Leave both false when the syntax tree is sufficient.
 
 ### Express the check
 

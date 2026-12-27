@@ -129,7 +129,7 @@ exits with `2` and produces no source output.
 | `CATEGORY` | The category of the rule. |
 | `SCOPE` | `file`, `package`, or `file+package`. |
 | `FIX` | The most dangerous fix level of the rule. Empty when the rule has no fixes. |
-| `TYPES` | `yes` when the rule needs type information. |
+| `TYPES` | `yes` when the rule needs type information. A rule with `NeedsSSA` needs type information. |
 | `DESCRIPTION` | The description from the rule metadata. |
 
 Use `--format json` to show the rules as a JSON array. The array has one object
@@ -143,7 +143,7 @@ include overrides, because an override applies only to the files that it
 selects.
 
 Each object includes `id`, `plugin`, `name`, `description`, `category`, `scope`,
-`fixable`, `needsTypes`, `messages`, and `enabled`:
+`fixable`, `needsTypes`, `needsSSA`, `messages`, and `enabled`:
 
 ```sh
 goxlint rules --format json

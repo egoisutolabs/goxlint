@@ -91,6 +91,10 @@ type Meta struct {
 	// NeedsTypes requests type information. When no enabled rule needs types,
 	// goxlint parses files directly without loading packages, which is much faster.
 	NeedsTypes bool
+	// NeedsSSA requests SSA form for the package. It implies NeedsTypes: a rule
+	// with NeedsSSA receives type information even when NeedsTypes is false.
+	// When no enabled rule needs SSA, goxlint does not build SSA.
+	NeedsSSA bool
 }
 
 // Rule is a lint rule.

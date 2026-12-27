@@ -57,6 +57,7 @@ These documents use these terms with these meanings.
 | Language server | The experimental `lsp` subcommand. It reports diagnostics and code actions to an editor. |
 | Syntax mode | goxlint parses files only. Rules do not get type information. |
 | Typed mode | goxlint loads packages and type-checks them. |
+| SSA form | The static single assignment form of a package. A rule with `NeedsSSA` can read it. |
 | Use | One place where the source refers to an object. The type is `goxlint.Use`. |
 | Spec | The examples and the counterexamples for one rule. |
 | Example | In a spec, Go code that the rule must report. |

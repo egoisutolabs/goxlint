@@ -171,6 +171,12 @@ the goxlint context, but the driver can incur the cost of type-checking.
 `UsesOf`, `ObjectOfExpr`, and `CalleeFunc` use the type information from the
 driver. They have the same result as in the command-line runner.
 
+When a rule has `NeedsSSA`, the adapter requires
+`golang.org/x/tools/go/analysis/passes/buildssa`. The rule reads that SSA
+result through `ctx.SSA`, `ctx.SSAFuncLit`, and `ctx.SSAPackage`. The adapter
+does not build SSA a second time. When no rule has `NeedsSSA`, the adapter
+does not require `buildssa`.
+
 The adapter reads source through `pass.ReadFile`. This supports unsaved editor
 buffers and virtual files. If an older driver does not supply `ReadFile`, the
 adapter reads from disk. A source read error returns an analysis error. It

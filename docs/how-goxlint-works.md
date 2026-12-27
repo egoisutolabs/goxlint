@@ -28,8 +28,8 @@ goxlint has two load modes.
 
 | Mode | When | What a rule gets |
 | --- | --- | --- |
-| Syntax mode | No enabled rule has `NeedsTypes`. | The syntax tree and the source. |
-| Typed mode | One or more enabled rules have `NeedsTypes`. | Also `Pkg` and `TypesInfo`. |
+| Syntax mode | No enabled rule has `NeedsTypes` or `NeedsSSA`. | The syntax tree and the source. |
+| Typed mode | One or more enabled rules have `NeedsTypes` or `NeedsSSA`. | Also `Pkg` and `TypesInfo`. A rule with `NeedsSSA` can also read SSA form. |
 
 Syntax mode is much faster. It only parses files.
 
@@ -121,6 +121,10 @@ the handlers of all rules.
 - When a rule calls `UsesOf`, goxlint walks that file again and records each
   use. It records the uses one time for the file and shares them with the
   other rules.
+- When a rule with `NeedsSSA` calls `SSA`, `SSAFuncLit`, or `SSAPackage`,
+  goxlint builds SSA for that package. It builds SSA one time and shares it
+  with the other rules of the package. If no enabled rule has `NeedsSSA`,
+  goxlint does not build SSA.
 - goxlint lints different files at the same time.
 - If a rule causes a panic, goxlint stops that rule on that file and reports an
   internal error. Other rules continue.

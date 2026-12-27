@@ -139,12 +139,16 @@ Report before `AnalyzePackage` returns. goxlint ignores reports after that.
 
 ## Type information
 
-goxlint gives type information only when the rule has `NeedsTypes`. Use the `Pkg`
-and `TypesInfo` fields of each file together. Test files can come from a test
-variant of the package. That variant has different type-checking data.
+goxlint gives type information only when the rule has `NeedsTypes` or
+`NeedsSSA`. Use the `Pkg` and `TypesInfo` fields of each file together. Test
+files can come from a test variant of the package. That variant has different
+type-checking data.
 
-goxlint does not run a package rule with `NeedsTypes` if one file of the package
-has no type information.
+goxlint does not run a package rule with `NeedsTypes` or `NeedsSSA` if one file
+of the package has no type information.
+
+A package rule with `NeedsSSA` can call `SSA`, `SSAFuncLit`, and `SSAPackage`
+on each file context.
 
 ## Uses in a package
 

@@ -16,6 +16,8 @@ import (
 	"unicode"
 
 	"golang.org/x/tools/go/analysis"
+	"golang.org/x/tools/go/analysis/passes/buildssa"
+	"golang.org/x/tools/go/ssa"
 
 	"github.com/egoisutolabs/goxlint"
 	"github.com/egoisutolabs/goxlint/internal/engine"
@@ -49,13 +51,17 @@ func Analyzer(plugin string, rule *goxlint.Rule, opts ...Option) *analysis.Analy
 	if strings.TrimSpace(doc) == "" {
 		doc = "runs the " + id + " rule"
 	}
-	return &analysis.Analyzer{
+	a := &analysis.Analyzer{
 		Name: analyzerName(id), Doc: doc,
 		//goxlint:ignore anti-slop/no-any-returns go/analysis.Analyzer.Run requires this signature
 		Run: func(pass *analysis.Pass) (any, error) {
 			return nil, run(pass, plugin, id, rule, o.ruleOptions)
 		},
 	}
+	if rule.Meta.NeedsSSA {
+		a.Requires = []*analysis.Analyzer{buildssa.Analyzer}
+	}
+	return a
 }
 
 // Analyzers converts all plugin rules, sorted by rule ID. It uses default rule
@@ -124,7 +130,11 @@ func run(pass *analysis.Pass, plugin, id string, rule *goxlint.Rule, options jso
 	for _, file := range files {
 		tokenFiles[file.Filename] = pass.Fset.File(file.AST.FileStart)
 	}
-	results := engine.LintAll(files, func(string) []engine.ConfiguredRule { return configured }, engine.LintOptions{SinglePackage: true})
+	lintOpts := engine.LintOptions{SinglePackage: true}
+	if rule.Meta.NeedsSSA {
+		lintOpts.SSA = passSSA(pass)
+	}
+	results := engine.LintAll(files, func(string) []engine.ConfiguredRule { return configured }, lintOpts)
 	// Pass functions are not concurrency-safe. Report only after the engine joins
 	// its file workers, and use the same physical token file for every offset.
 	for i, diags := range results {
@@ -148,6 +158,21 @@ func run(pass *analysis.Pass, plugin, id string, rule *goxlint.Rule, options jso
 		}
 	}
 	return nil
+}
+
+func passSSA(pass *analysis.Pass) *ssa.Package {
+	if pass == nil || pass.ResultOf == nil {
+		return nil
+	}
+	result, ok := pass.ResultOf[buildssa.Analyzer]
+	if !ok {
+		return nil
+	}
+	built, ok := result.(*buildssa.SSA)
+	if !ok || built == nil {
+		return nil
+	}
+	return built.Pkg
 }
 
 func suggestedFix(file *token.File, fix *engine.Fix) (analysis.SuggestedFix, bool) {
