@@ -59,7 +59,7 @@ type Server struct {
 }
 
 // NewServer returns a Server that reads from r and writes to w.
-// It registers the initialize, initialized, shutdown, and text document handlers.
+// It registers the initialize, initialized, shutdown, text document, and code action handlers.
 func NewServer(r io.Reader, w io.Writer, opts Options) *Server {
 	s := &Server{
 		r:         jsonrpc.NewReader(r),
@@ -76,6 +76,7 @@ func NewServer(r io.Reader, w io.Writer, opts Options) *Server {
 	s.Handle("textDocument/didChange", s.handleDidChange)
 	s.Handle("textDocument/didSave", s.handleDidSave)
 	s.Handle("textDocument/didClose", s.handleDidClose)
+	s.Handle("textDocument/codeAction", s.handleCodeAction)
 	return s
 }
 
@@ -209,6 +210,7 @@ func (s *Server) handleInitialize(params json.RawMessage) (any, *jsonrpc.Error) 
 				Change:    SyncFull,
 				Save:      &SaveOptions{IncludeText: true},
 			},
+			CodeActionProvider: true,
 		},
 		ServerInfo: &ServerInfo{Name: "goxlint", Version: ""},
 	}, nil
