@@ -23,7 +23,7 @@ func (s *Server) handleCodeAction(params json.RawMessage) (any, *jsonrpc.Error) 
 		return actions, nil
 	}
 	doc := s.documents[p.TextDocument.URI]
-	if doc == nil {
+	if doc == nil || !bytes.Equal(doc.text, doc.linted) {
 		return actions, nil
 	}
 	mapper := NewMapper(doc.text)
@@ -116,22 +116,76 @@ func lspEdits(mapper *Mapper, src []byte, edits []engine.Edit) ([]TextEdit, bool
 }
 
 func ignoreAction(doc *document, mapper *Mapper, d engine.Diagnostic, ctxDiag Diagnostic) (CodeAction, bool) {
-	if d.IsInternalError() || d.RuleID == "" {
+	if d.IsInternalError() || d.RuleID == "" || d.RuleID == engine.UnusedSuppressionRuleID {
 		return CodeAction{}, false
 	}
 	lineStart := mapper.OffsetOf(d.Start.Line, 1)
-	indent := leadingIndent(doc.text, lineStart)
-	insert := indent + "//goxlint:ignore " + d.RuleID + " " + ignoreReason + lineBreak(doc.text)
-	pos := mapper.Position(lineStart)
+	edit, ok := ignoreEdit(doc.text, mapper, lineStart, d.RuleID)
+	if !ok {
+		return CodeAction{}, false
+	}
 	return CodeAction{
 		Title:       "Ignore " + d.RuleID + " on this line",
 		Kind:        CodeActionQuickFix,
 		Diagnostics: []Diagnostic{ctxDiag},
-		Edit: &WorkspaceEdit{Changes: map[string][]TextEdit{doc.uri: {{
-			Range:   Range{Start: pos, End: pos},
-			NewText: insert,
-		}}}},
+		Edit:        &WorkspaceEdit{Changes: map[string][]TextEdit{doc.uri: {edit}}},
 	}, true
+}
+
+func ignoreEdit(src []byte, mapper *Mapper, lineStart int, ruleID string) (TextEdit, bool) {
+	if start, end, ok := previousLineRange(src, lineStart); ok {
+		edit, merged, directive := mergeIgnoreDirective(src, mapper, start, end, ruleID)
+		if directive {
+			return edit, merged
+		}
+	}
+	indent := leadingIndent(src, lineStart)
+	insert := indent + "//goxlint:ignore " + ruleID + " " + ignoreReason + lineBreak(src)
+	pos := mapper.Position(lineStart)
+	return TextEdit{Range: Range{Start: pos, End: pos}, NewText: insert}, true
+}
+
+func mergeIgnoreDirective(src []byte, mapper *Mapper, start, end int, ruleID string) (TextEdit, bool, bool) {
+	line := string(src[start:end])
+	indent := leadingIndent(src, start)
+	body := strings.TrimPrefix(line, indent)
+	if !strings.HasPrefix(body, "//goxlint:ignore ") {
+		return TextEdit{}, false, false
+	}
+	rest := body[len("//goxlint:ignore "):]
+	fields := strings.Fields(rest)
+	if len(fields) == 0 {
+		return TextEdit{}, false, false
+	}
+	for _, target := range strings.Split(fields[0], ",") {
+		if target == ruleID {
+			return TextEdit{}, false, true
+		}
+	}
+	ruleStart := start + len(indent) + len("//goxlint:ignore ") + strings.Index(rest, fields[0])
+	ruleEnd := ruleStart + len(fields[0])
+	return TextEdit{
+		Range:   mapper.Range(ruleStart, ruleEnd),
+		NewText: fields[0] + "," + ruleID,
+	}, true, true
+}
+
+func previousLineRange(src []byte, lineStart int) (int, int, bool) {
+	if lineStart <= 0 || lineStart > len(src) {
+		return 0, 0, false
+	}
+	end := lineStart
+	if src[end-1] == '\n' {
+		end--
+	}
+	if end > 0 && src[end-1] == '\r' {
+		end--
+	}
+	start := end
+	for start > 0 && src[start-1] != '\n' {
+		start--
+	}
+	return start, end, true
 }
 
 func leadingIndent(src []byte, lineStart int) string {

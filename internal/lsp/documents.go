@@ -10,11 +10,14 @@ import (
 
 // document is one open buffer. diags holds the last engine diagnostics so a
 // later code-action handler can recover the original finding from Data.
+// linted is the buffer that produced diags. didChange updates text without
+// linting, so code actions must ignore a document whose text no longer matches.
 type document struct {
 	uri     string
 	path    string
 	version int
 	text    []byte
+	linted  []byte
 	diags   []engine.Diagnostic
 }
 
@@ -107,11 +110,13 @@ func (s *Server) lint(doc *document) {
 	if err != nil {
 		s.LogMessage(MessageError, err.Error())
 		doc.diags = nil
+		doc.linted = append([]byte(nil), doc.text...)
 		s.publishDiagnostics(doc.uri, &doc.version, []Diagnostic{})
 		return
 	}
 	if result.Ignored {
 		doc.diags = nil
+		doc.linted = append([]byte(nil), doc.text...)
 		s.publishDiagnostics(doc.uri, &doc.version, []Diagnostic{})
 		return
 	}
@@ -119,6 +124,7 @@ func (s *Server) lint(doc *document) {
 		s.LogMessage(MessageWarning, loadErr.Error())
 	}
 	doc.diags = result.Diagnostics
+	doc.linted = append([]byte(nil), doc.text...)
 	s.publishDiagnostics(doc.uri, &doc.version, toDiagnostics(doc.text, result.Diagnostics, result.Files, doc.path))
 }
 

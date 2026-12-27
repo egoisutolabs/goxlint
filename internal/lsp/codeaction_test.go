@@ -179,6 +179,66 @@ func TestCodeActionFiltersAndMissingDocuments(t *testing.T) {
 	}
 }
 
+func TestCodeActionSkipsStaleBuffer(t *testing.T) {
+	_, uri, c := openCodeActionDoc(t, codeActionSafeBuffer)
+	diags := recvPublish(t, c)
+	changed := "package pkg\n\nvar label = \"日本語\"; var bad = 2\n"
+	c.notify("textDocument/didChange", DidChangeTextDocumentParams{
+		TextDocument:   VersionedTextDocumentIdentifier{URI: uri, Version: 2},
+		ContentChanges: []TextDocumentContentChangeEvent{{Text: changed}},
+	})
+	if got := callCodeActions(t, c, uri, diags.Diagnostics, nil); len(got) != 0 {
+		t.Fatalf("stale buffer actions = %#v, want empty list", got)
+	}
+}
+
+func TestCodeActionIgnoreMergesExistingDirective(t *testing.T) {
+	src := "package pkg\n\n//goxlint:ignore test/suggest Keep the old name.\nvar bad, maybe = 1, 1\n"
+	_, uri, c := openCodeActionDoc(t, src)
+	diags := recvPublish(t, c)
+	diag := diagnosticByCode(t, diags.Diagnostics, "test/safe")
+	actions := callCodeActions(t, c, uri, []Diagnostic{diag}, nil)
+	ignore := actionByTitle(t, actions, "Ignore test/safe on this line")
+	if ignore.Edit == nil {
+		t.Fatal("ignore action has no edit")
+	}
+	edits := ignore.Edit.Changes[uri]
+	if len(edits) != 1 || edits[0].NewText != "test/suggest,test/safe" {
+		t.Fatalf("merge edit = %#v, want test/suggest,test/safe", edits)
+	}
+	changed := applyTextEdits(src, edits)
+	if !strings.Contains(changed, "//goxlint:ignore test/suggest,test/safe Keep the old name.\nvar bad, maybe = 1, 1\n") {
+		t.Fatalf("applied buffer =\n%s", changed)
+	}
+	c.notify("textDocument/didChange", DidChangeTextDocumentParams{
+		TextDocument:   VersionedTextDocumentIdentifier{URI: uri, Version: 2},
+		ContentChanges: []TextDocumentContentChangeEvent{{Text: changed}},
+	})
+	c.notify("textDocument/didSave", DidSaveTextDocumentParams{
+		TextDocument: TextDocumentIdentifier{URI: uri},
+		Text:         &changed,
+	})
+	saved := recvPublish(t, c)
+	for _, d := range saved.Diagnostics {
+		if d.Code == "test/safe" || d.Code == "test/suggest" {
+			t.Fatalf("merged ignore left %#v", saved.Diagnostics)
+		}
+	}
+}
+
+func TestCodeActionSkipsUnusedSuppressionIgnore(t *testing.T) {
+	src := "package pkg\n\n//goxlint:ignore test/safe unused target\nvar good = 1\n"
+	_, uri, c := openCodeActionDoc(t, src)
+	diags := recvPublish(t, c)
+	diag := diagnosticByCode(t, diags.Diagnostics, "goxlint/unused-suppression")
+	actions := callCodeActions(t, c, uri, []Diagnostic{diag}, nil)
+	for _, action := range actions {
+		if strings.HasPrefix(action.Title, "Ignore ") {
+			t.Fatalf("unused-suppression ignore action = %#v", actions)
+		}
+	}
+}
+
 func TestCodeActionInvalidParams(t *testing.T) {
 	c, _ := newTestClient(t)
 	initializeSession(t, c)
