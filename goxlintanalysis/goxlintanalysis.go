@@ -123,7 +123,7 @@ func run(pass *analysis.Pass, plugin, id string, rule *goxlint.Rule, options jso
 		if err != nil {
 			return fmt.Errorf("%s: read %s: %w", id, name, err)
 		}
-		files = append(files, engine.File{Fset: pass.Fset, AST: file, Filename: name, Source: src, Pkg: pass.Pkg, Info: pass.TypesInfo})
+		files = append(files, engine.File{Fset: pass.Fset, AST: file, Filename: name, Source: src, Pkg: pass.Pkg, Info: pass.TypesInfo, PackageSyntax: pass.Files})
 	}
 	configured := []engine.ConfiguredRule{{ID: id, Plugin: plugin, Rule: rule, Severity: engine.Error, Options: options}}
 	tokenFiles := make(map[string]*token.File, len(files))

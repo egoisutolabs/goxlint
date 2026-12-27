@@ -63,7 +63,7 @@ func lintDuplicatesWithAudit(t *testing.T, sources map[string]string) []engine.D
 		t.Fatal(err)
 	}
 	for i := range files {
-		files[i].Pkg, files[i].Info = pkg, info
+		files[i].Pkg, files[i].Info, files[i].PackageSyntax = pkg, info, syntax
 	}
 	configure := func(string) []engine.ConfiguredRule {
 		return []engine.ConfiguredRule{{ID: "maintainability/no-duplicate-functions", Plugin: "maintainability", Rule: NoDuplicateFunctions, Severity: engine.Warn, Options: json.RawMessage(`{"minStatements":1}`)}}

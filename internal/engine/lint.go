@@ -113,6 +113,10 @@ type File struct {
 	// Pkg and Info are nil in syntax-only mode.
 	Pkg  *types.Package
 	Info *types.Info
+	// PackageSyntax is the complete syntax used to type-check Pkg. It can
+	// include generated files, ignored files, and production files that belong
+	// to a test variant. SSA construction needs this list. Nil means use AST.
+	PackageSyntax []*ast.File
 	// Incomplete marks a file whose package, or a dependency, failed to load.
 	// Package rules and the unused-suppression audit skip it, and the CLI
 	// applies no fixes to it.

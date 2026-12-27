@@ -35,8 +35,13 @@ func newSSAIndex(files []File, prebuilt *ssa.Package) *ssaIndex {
 		}
 		if idx.pkg == nil {
 			idx.fset, idx.pkg, idx.info = f.Fset, f.Pkg, f.Info
+			if len(f.PackageSyntax) > 0 {
+				idx.syntax = f.PackageSyntax
+			}
 		}
-		idx.syntax = append(idx.syntax, f.AST)
+		if len(f.PackageSyntax) == 0 {
+			idx.syntax = append(idx.syntax, f.AST)
+		}
 	}
 	return idx
 }

@@ -228,7 +228,7 @@ func loadTyped(opts LoadOptions) ([]File, []error) {
 				errs = append(errs, err)
 				continue
 			}
-			out = append(out, File{Fset: cfg.Fset, AST: af, Filename: name, Source: src, Pkg: pkg.Types, Info: pkg.TypesInfo, Incomplete: broken[pkg]})
+			out = append(out, File{Fset: cfg.Fset, AST: af, Filename: name, Source: src, Pkg: pkg.Types, Info: pkg.TypesInfo, Incomplete: broken[pkg], PackageSyntax: pkg.Syntax})
 		}
 	}
 	if unattributed {
